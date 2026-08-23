@@ -8,12 +8,16 @@ import { QueueSidebar } from './QueueSidebar';
 const APP_URL = import.meta.env.VITE_APP_URL ?? window.location.origin;
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
+// Show "Next Up in N" for the last N seconds of a song.
+const COUNTDOWN_SECONDS = 5;
+
 export function DisplayView() {
   const { partyCode } = useParams<{ partyCode: string }>();
   const code = (partyCode ?? '').toUpperCase();
   const navigate = useNavigate();
   const [sessionState, setSessionState] = useState<SessionState | null>(null);
   const [skipToNearEndSignal, setSkipToNearEndSignal] = useState(0);
+  const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
 
   const handlePartyEnd = useCallback(() => {
     navigate('/', { replace: true });
@@ -27,6 +31,16 @@ export function DisplayView() {
   const restartSignal = sessionState?.restart_signal ?? 0;
   const playbackRate = sessionState?.playback_rate ?? 1;
   const nowPlayingItem = queue.find((i) => i.id === nowPlayingId) ?? null;
+
+  // Collapse the player's raw remaining time into the integer the sidebar shows,
+  // so state only changes once per second during the final countdown.
+  const handleRemainingTimeChange = useCallback((remaining: number | null) => {
+    const next =
+      remaining !== null && remaining > 0 && remaining <= COUNTDOWN_SECONDS
+        ? Math.max(1, Math.ceil(remaining))
+        : null;
+    setCountdownSeconds((prev) => (prev === next ? prev : next));
+  }, []);
 
   const handleVideoEnded = useCallback(async () => {
     try {
@@ -92,6 +106,7 @@ export function DisplayView() {
           skipToNearEndSignal={skipToNearEndSignal}
           playbackRate={playbackRate}
           onVideoEnded={handleVideoEnded}
+          onRemainingTimeChange={handleRemainingTimeChange}
         />
       </div>
 
@@ -102,6 +117,7 @@ export function DisplayView() {
           nowPlayingId={nowPlayingId}
           isPaused={isPaused}
           playbackRate={playbackRate}
+          countdownSeconds={countdownSeconds}
           partyCode={code}
           joinUrl={joinUrl}
           onPause={handlePause}

@@ -1,7 +1,15 @@
 # Countdown Overlay & Queue Cleanup Design
 
-**Date:** 2026-07-13  
-**Status:** Approved for planning
+**Date:** 2026-07-13 (revised 2026-08-05)  
+**Status:** Countdown implemented in the sidebar; copy rename and mobile End Party removal still pending
+
+## Compliance constraint
+
+YouTube's Required Minimum Functionality states: *"You must not display overlays, frames, or
+other visual elements in front of any part of a YouTube embedded player, including player
+controls."* The original design placed the countdown badge over the player's top-right corner,
+which this forbids. The countdown — and the playback-rate indicators that previously sat on the
+player — now render in the queue sidebar instead.
 
 ## Goal
 
@@ -14,7 +22,7 @@ Remove the early-end skip that cuts videos short, add a “Next Up in N” count
 | Implementation locus | Client-only in `YouTubePlayer` / display view (no backend or WebSocket changes) |
 | Empty queue | No countdown if nothing is next |
 | Handoff style | Overlay only — video keeps playing; next song starts on natural `ENDED` |
-| Overlay style | Subtle badge (matches existing playback-rate pill) |
+| Overlay style | Subtle badge in the right-hand queue sidebar — **never over the player** (see Compliance) |
 | End Party | Display only; remove from mobile `QueuePage` |
 
 ## Behavior
@@ -26,8 +34,8 @@ Remove the early-end skip that cuts videos short, add a “Next Up in N” count
 
 ### Countdown overlay
 
-- While the player is in `PLAYING` state, poll remaining time.
-- If remaining time is ≤ 5 seconds **and** another song is queued, show top-right overlay text: `Next Up in N`, where `N` is `ceil(remaining)` clipped to the range 1–5.
+- While the player is in `PLAYING` state, poll remaining time and report it upward via `onRemainingTimeChange`.
+- If remaining time is ≤ 5 seconds **and** another song is queued, show `Next Up in N` at the top of the queue sidebar, where `N` is `ceil(remaining)` clipped to the range 1–5.
 - Hide the overlay when:
   - remaining time is > 5 seconds,
   - player is not playing (e.g. paused / buffering / ended),
@@ -45,13 +53,13 @@ Remove the early-end skip that cuts videos short, add a “Next Up in N” count
 
 ```
 DisplayView
-  ├─ computes hasNextSong from session queue + now_playing
-  └─ YouTubePlayer(hasNextSong, …)
-        ├─ on PLAYING: poll getCurrentTime / getDuration
+  ├─ holds countdownSeconds (1–5 or null), derived from player remaining time
+  └─ YouTubePlayer(onRemainingTimeChange, …)
+        ├─ on PLAYING: poll getCurrentTime / getDuration every 500ms
         ├─ early-end removed → only ENDED (or embed error) advances
-        └─ renders subtle “Next Up in N” badge (top-right)
+        └─ renders no overlays during playback
 
-QueueSidebar — label “Next Up”; End Party kept
+QueueSidebar(countdownSeconds) — renders “Next Up in N” above the queue list; End Party kept
 QueuePage (mobile) — End Party UI removed
 ```
 

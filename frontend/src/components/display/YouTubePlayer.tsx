@@ -1,9 +1,8 @@
 /// <reference types="youtube" />
 import { useEffect, useRef, useState } from 'react';
-import { formatPlaybackRate } from '../../playbackRates';
 
-const EARLY_END_THRESHOLD = 5;
-const RATE_FLASH_MS = 1800;
+// How often to report remaining time so the sidebar countdown ticks smoothly.
+const REMAINING_POLL_MS = 500;
 
 declare global {
   interface Window {
@@ -37,6 +36,7 @@ interface YouTubePlayerProps {
   skipToNearEndSignal: number;
   playbackRate: number;
   onVideoEnded: () => void;
+  onRemainingTimeChange: (remaining: number | null) => void;
 }
 
 export function YouTubePlayer({
@@ -46,21 +46,21 @@ export function YouTubePlayer({
   skipToNearEndSignal,
   playbackRate,
   onVideoEnded,
+  onRemainingTimeChange,
 }: YouTubePlayerProps) {
   const playerRef = useRef<YT.Player | null>(null);
   const onEndedRef = useRef(onVideoEnded);
+  const onRemainingRef = useRef(onRemainingTimeChange);
   const prevIsPausedRef = useRef(false);
-  const prevPlaybackRateRef = useRef<number | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const earlyEndIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remainingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [showOverlay, setShowOverlay] = useState(true);
   const [started, setStarted] = useState(false);
   const [embedError, setEmbedError] = useState(false);
-  const [rateFlash, setRateFlash] = useState<{ label: string; faster: boolean } | null>(null);
 
-  // Always keep the ref current without recreating the player
+  // Always keep the refs current without recreating the player
   onEndedRef.current = onVideoEnded;
+  onRemainingRef.current = onRemainingTimeChange;
 
   // Create the player once after the API is ready
   useEffect(() => {
@@ -83,21 +83,18 @@ export function YouTubePlayer({
         events: {
           onStateChange: (event: YT.OnStateChangeEvent) => {
             if (event.data === YT.PlayerState.PLAYING) {
-              if (earlyEndIntervalRef.current) clearInterval(earlyEndIntervalRef.current);
-              earlyEndIntervalRef.current = setInterval(() => {
+              if (remainingIntervalRef.current) clearInterval(remainingIntervalRef.current);
+              remainingIntervalRef.current = setInterval(() => {
                 const player = playerRef.current;
                 if (!player) return;
                 const duration = player.getDuration();
                 const current = player.getCurrentTime();
-                if (duration > 0 && duration - current <= EARLY_END_THRESHOLD) {
-                  if (earlyEndIntervalRef.current) clearInterval(earlyEndIntervalRef.current);
-                  earlyEndIntervalRef.current = null;
-                  onEndedRef.current();
-                }
-              }, 1000);
+                onRemainingRef.current(duration > 0 ? duration - current : null);
+              }, REMAINING_POLL_MS);
             } else {
-              if (earlyEndIntervalRef.current) clearInterval(earlyEndIntervalRef.current);
-              earlyEndIntervalRef.current = null;
+              if (remainingIntervalRef.current) clearInterval(remainingIntervalRef.current);
+              remainingIntervalRef.current = null;
+              onRemainingRef.current(null);
             }
             if (event.data === YT.PlayerState.ENDED) {
               onEndedRef.current();
@@ -119,8 +116,7 @@ export function YouTubePlayer({
     return () => {
       mounted = false;
       if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
-      if (earlyEndIntervalRef.current) clearInterval(earlyEndIntervalRef.current);
-      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (remainingIntervalRef.current) clearInterval(remainingIntervalRef.current);
       playerRef.current?.destroy();
       playerRef.current = null;
     };
@@ -137,10 +133,11 @@ export function YouTubePlayer({
       clearTimeout(errorTimerRef.current);
       errorTimerRef.current = null;
     }
-    if (earlyEndIntervalRef.current) {
-      clearInterval(earlyEndIntervalRef.current);
-      earlyEndIntervalRef.current = null;
+    if (remainingIntervalRef.current) {
+      clearInterval(remainingIntervalRef.current);
+      remainingIntervalRef.current = null;
     }
+    onRemainingRef.current(null);
     setEmbedError(false);
     playerRef.current.loadVideoById(nowPlayingVideoId);
   }, [nowPlayingVideoId, started]);
@@ -157,7 +154,9 @@ export function YouTubePlayer({
     }
   }, [isPaused, started]);
 
-  // Apply synced playback rate; flash overlay when the rate changes
+  // Apply synced playback rate. Rate feedback is rendered in the sidebar, not
+  // over the player — YouTube's Required Minimum Functionality forbids overlays
+  // in front of any part of the embedded player.
   useEffect(() => {
     if (!playerRef.current || !started) return;
     try {
@@ -165,20 +164,6 @@ export function YouTubePlayer({
     } catch {
       /* player may not be ready yet */
     }
-
-    const prev = prevPlaybackRateRef.current;
-    prevPlaybackRateRef.current = playbackRate;
-    if (prev === null || prev === playbackRate) return;
-
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    setRateFlash({
-      label: formatPlaybackRate(playbackRate),
-      faster: playbackRate > prev,
-    });
-    flashTimerRef.current = setTimeout(() => {
-      setRateFlash(null);
-      flashTimerRef.current = null;
-    }, RATE_FLASH_MS);
   }, [playbackRate, started]);
 
   // Re-apply rate after a new video loads (YouTube resets to 1× on loadVideoById)
@@ -235,52 +220,6 @@ export function YouTubePlayer({
         </div>
       )}
 
-      {playbackRate !== 1 && started && nowPlayingVideoId && !showOverlay && (
-        <div style={{
-          position: 'absolute',
-          top: 16,
-          left: 16,
-          zIndex: 4,
-          padding: '8px 14px',
-          background: 'rgba(0,0,0,0.65)',
-          border: '1px solid rgba(255,255,255,0.18)',
-          borderRadius: 8,
-          color: '#fff',
-          fontSize: 18,
-          fontWeight: 800,
-          letterSpacing: '0.02em',
-          pointerEvents: 'none',
-        }}>
-          {formatPlaybackRate(playbackRate)}
-        </div>
-      )}
-
-      {rateFlash && started && !showOverlay && (
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 4,
-          pointerEvents: 'none',
-        }}>
-          <div style={{
-            padding: '20px 36px',
-            background: 'rgba(0,0,0,0.72)',
-            border: '1px solid rgba(255,255,255,0.2)',
-            borderRadius: 14,
-            color: '#fff',
-            fontSize: 42,
-            fontWeight: 900,
-            letterSpacing: '-0.02em',
-            animation: 'rateFlashIn 0.2s ease-out',
-          }}>
-            {rateFlash.faster ? '▲' : '▼'} {rateFlash.label}
-          </div>
-        </div>
-      )}
-
       {embedError && (
         <div style={{
           position: 'absolute', inset: 0,
@@ -333,12 +272,6 @@ export function YouTubePlayer({
         </div>
       )}
 
-      <style>{`
-        @keyframes rateFlashIn {
-          from { opacity: 0; transform: scale(0.92); }
-          to { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
     </div>
   );
 }

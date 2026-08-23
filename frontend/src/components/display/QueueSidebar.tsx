@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { QueueItem } from '../../types';
 import { canStepPlaybackRate, formatPlaybackRate, stepPlaybackRate } from '../../playbackRates';
@@ -8,6 +8,8 @@ interface QueueSidebarProps {
   nowPlayingId: string | null;
   isPaused: boolean;
   playbackRate: number;
+  /** Seconds left in the current song during the final countdown, else null. */
+  countdownSeconds: number | null;
   partyCode: string;
   joinUrl: string;
   onPause: () => void;
@@ -31,6 +33,7 @@ export function QueueSidebar({
   nowPlayingId,
   isPaused,
   playbackRate,
+  countdownSeconds,
   partyCode,
   joinUrl,
   onPause,
@@ -41,6 +44,8 @@ export function QueueSidebar({
   onEndParty,
 }: QueueSidebarProps) {
   const [showEndPartyModal, setShowEndPartyModal] = useState(false);
+  const [rateFlash, setRateFlash] = useState<'faster' | 'slower' | null>(null);
+  const prevPlaybackRateRef = useRef<number | null>(null);
   const nowPlaying = queue.find((i) => i.id === nowPlayingId) ?? null;
   const upcoming = queue.filter((i) => i.id !== nowPlayingId);
   const { items, hasEllipsis } = getVisibleItems(upcoming);
@@ -48,6 +53,17 @@ export function QueueSidebar({
   const canSlow = hasNowPlaying && canStepPlaybackRate(playbackRate, -1);
   const canFast = hasNowPlaying && canStepPlaybackRate(playbackRate, 1);
   const rateHighlight = playbackRate !== 1;
+
+  // Rate-change feedback lives here rather than over the player, which YouTube's
+  // Required Minimum Functionality does not allow.
+  useEffect(() => {
+    const prev = prevPlaybackRateRef.current;
+    prevPlaybackRateRef.current = playbackRate;
+    if (prev === null || prev === playbackRate) return;
+    setRateFlash(playbackRate > prev ? 'faster' : 'slower');
+    const timer = setTimeout(() => setRateFlash(null), 1800);
+    return () => clearTimeout(timer);
+  }, [playbackRate]);
 
   const handleEndPartyConfirm = () => {
     setShowEndPartyModal(false);
@@ -153,8 +169,10 @@ export function QueueSidebar({
               fontWeight: 800,
               textAlign: 'center',
               letterSpacing: '0.02em',
+              animation: rateFlash ? 'rateFlashIn 0.2s ease-out' : undefined,
             }}
           >
+            {rateFlash === 'faster' ? '▲ ' : rateFlash === 'slower' ? '▼ ' : ''}
             {formatPlaybackRate(playbackRate)}
           </div>
           <button
@@ -210,6 +228,23 @@ export function QueueSidebar({
 
       {/* Up Next */}
       <div style={{ flex: 1, overflow: 'hidden' }}>
+        {upcoming.length > 0 && countdownSeconds !== null && (
+          <div style={{
+            margin: '10px 12px 0',
+            padding: '8px 10px',
+            background: '#1a1520',
+            border: '1px solid #4a2a55',
+            borderRadius: '8px',
+            color: '#f0abfc',
+            fontSize: '13px',
+            fontWeight: 800,
+            textAlign: 'center',
+            letterSpacing: '0.02em',
+            animation: 'rateFlashIn 0.2s ease-out',
+          }}>
+            Next Up in {countdownSeconds}
+          </div>
+        )}
         {upcoming.length > 0 && (
           <p style={{ margin: '10px 12px 6px', fontSize: '9px', fontWeight: 700, color: '#555', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
             Up Next
@@ -352,6 +387,13 @@ export function QueueSidebar({
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes rateFlashIn {
+          from { opacity: 0; transform: scale(0.92); }
+          to { opacity: 1; transform: scale(1); }
+        }
+      `}</style>
     </div>
   );
 }
