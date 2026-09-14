@@ -30,16 +30,20 @@ function loadYouTubeApi() {
 loadYouTubeApi();
 
 interface YouTubePlayerProps {
+  /** Queue item id of the current song; a new id always (re)loads the player. */
+  nowPlayingItemId: string | null;
   nowPlayingVideoId: string | null;
   isPaused: boolean;
   restartSignal: number;
   skipToNearEndSignal: number;
   playbackRate: number;
-  onVideoEnded: () => void;
+  /** Called with the queue item id the player was playing when it ended. */
+  onVideoEnded: (itemId: string) => void;
   onRemainingTimeChange: (remaining: number | null) => void;
 }
 
 export function YouTubePlayer({
+  nowPlayingItemId,
   nowPlayingVideoId,
   isPaused,
   restartSignal,
@@ -54,6 +58,9 @@ export function YouTubePlayer({
   const prevIsPausedRef = useRef(false);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remainingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Which queue item is loaded in the player. End-of-song signals report this id
+  // so the server can drop stale ones (e.g. an ENDED induced by stopVideo()).
+  const loadedItemIdRef = useRef<string | null>(null);
   const [showOverlay, setShowOverlay] = useState(true);
   const [started, setStarted] = useState(false);
   const [embedError, setEmbedError] = useState(false);
@@ -97,7 +104,8 @@ export function YouTubePlayer({
               onRemainingRef.current(null);
             }
             if (event.data === YT.PlayerState.ENDED) {
-              onEndedRef.current();
+              const endedItemId = loadedItemIdRef.current;
+              if (endedItemId) onEndedRef.current(endedItemId);
             }
           },
           onError: (event: YT.OnErrorEvent) => {
@@ -106,7 +114,8 @@ export function YouTubePlayer({
               setEmbedError(true);
               errorTimerRef.current = setTimeout(() => {
                 setEmbedError(false);
-                onEndedRef.current();
+                const erroredItemId = loadedItemIdRef.current;
+                if (erroredItemId) onEndedRef.current(erroredItemId);
               }, 4000);
             }
           },
@@ -122,10 +131,13 @@ export function YouTubePlayer({
     };
   }, []);
 
-  // Load new video when nowPlayingVideoId changes; stop player when queue empties
+  // Load the video when the queue item changes (keyed on item id so the same
+  // video queued twice in a row still reloads); stop player when queue empties.
   useEffect(() => {
     if (!playerRef.current || !started) return;
-    if (!nowPlayingVideoId) {
+    if (!nowPlayingItemId || !nowPlayingVideoId) {
+      // Clear first: stopVideo() may emit ENDED, which must not count as a song ending.
+      loadedItemIdRef.current = null;
       playerRef.current.stopVideo();
       return;
     }
@@ -139,8 +151,9 @@ export function YouTubePlayer({
     }
     onRemainingRef.current(null);
     setEmbedError(false);
+    loadedItemIdRef.current = nowPlayingItemId;
     playerRef.current.loadVideoById(nowPlayingVideoId);
-  }, [nowPlayingVideoId, started]);
+  }, [nowPlayingItemId, nowPlayingVideoId, started]);
 
   // Pause or resume in response to synced is_paused state
   useEffect(() => {
@@ -168,7 +181,7 @@ export function YouTubePlayer({
 
   // Re-apply rate after a new video loads (YouTube resets to 1× on loadVideoById)
   useEffect(() => {
-    if (!playerRef.current || !started || !nowPlayingVideoId) return;
+    if (!playerRef.current || !started || !nowPlayingItemId) return;
     const player = playerRef.current;
     const apply = () => {
       try {
@@ -180,7 +193,7 @@ export function YouTubePlayer({
     // loadVideoById is async; nudge rate shortly after load
     const t = setTimeout(apply, 400);
     return () => clearTimeout(t);
-  }, [nowPlayingVideoId, playbackRate, started]);
+  }, [nowPlayingItemId, playbackRate, started]);
 
   // Seek to start when restart is requested; isPaused is intentionally read
   // at call time only — adding it to deps would cause spurious re-seeks on pause toggle
@@ -199,7 +212,8 @@ export function YouTubePlayer({
   const handleStart = () => {
     setShowOverlay(false);
     setStarted(true);
-    if (nowPlayingVideoId && playerRef.current) {
+    if (nowPlayingItemId && nowPlayingVideoId && playerRef.current) {
+      loadedItemIdRef.current = nowPlayingItemId;
       playerRef.current.loadVideoById(nowPlayingVideoId);
     }
   };

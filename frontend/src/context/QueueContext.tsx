@@ -88,7 +88,12 @@ export function QueueProvider({ children }: { children: ReactNode }) {
 
   async function advanceQueue(): Promise<void> {
     if (!partyCode) return;
-    const res = await fetch(`${API_BASE}/api/parties/${partyCode}/queue/advance`, { method: 'POST' });
+    // Name the song being skipped so a stale skip can't also skip its successor.
+    const res = await fetch(`${API_BASE}/api/parties/${partyCode}/queue/advance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_item_id: state?.now_playing ?? null }),
+    });
     if (!res.ok) throw new Error('Failed to advance queue');
   }
 

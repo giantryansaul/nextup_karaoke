@@ -68,6 +68,11 @@ class MoveQueueItemRequest(BaseModel):
     direction: str  # "up" | "down" | "top" | "bottom"
 
 
+class AdvanceQueueRequest(BaseModel):
+    # Item the caller believes is playing; the advance is ignored if it is stale.
+    current_item_id: Optional[str] = None
+
+
 class SetPausedRequest(BaseModel):
     paused: bool
 

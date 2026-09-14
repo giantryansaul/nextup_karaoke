@@ -42,11 +42,22 @@ export function DisplayView() {
     setCountdownSeconds((prev) => (prev === next ? prev : next));
   }, []);
 
-  const handleVideoEnded = useCallback(async () => {
+  // Every advance names the item it is for, so the server can ignore a stale
+  // request (the player can signal the end of one song more than once).
+  const advance = useCallback(async (currentItemId: string | null) => {
     try {
-      await fetch(`${API_BASE}/api/parties/${code}/queue/advance`, { method: 'POST' });
+      await fetch(`${API_BASE}/api/parties/${code}/queue/advance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_item_id: currentItemId }),
+      });
     } catch { /* WebSocket delivers updated state regardless */ }
   }, [code]);
+
+  const handleVideoEnded = useCallback(
+    (endedItemId: string) => advance(endedItemId),
+    [advance],
+  );
 
   const handlePause = useCallback(async () => {
     try {
@@ -58,11 +69,7 @@ export function DisplayView() {
     } catch { /* ignore */ }
   }, [code, isPaused]);
 
-  const handleSkip = useCallback(async () => {
-    try {
-      await fetch(`${API_BASE}/api/parties/${code}/queue/advance`, { method: 'POST' });
-    } catch { /* ignore */ }
-  }, [code]);
+  const handleSkip = useCallback(() => advance(nowPlayingId), [advance, nowPlayingId]);
 
   const handleRestart = useCallback(async () => {
     try {
@@ -100,6 +107,7 @@ export function DisplayView() {
       {/* YouTube player — 80% */}
       <div style={{ flex: '0 0 80%', height: '100%' }}>
         <YouTubePlayer
+          nowPlayingItemId={nowPlayingItem?.id ?? null}
           nowPlayingVideoId={nowPlayingItem?.video_id ?? null}
           isPaused={isPaused}
           restartSignal={restartSignal}

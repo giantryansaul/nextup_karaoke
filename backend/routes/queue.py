@@ -6,6 +6,7 @@ from fastapi import Response
 import session as store
 from models import (
     AddQueueItemRequest,
+    AdvanceQueueRequest,
     MoveQueueItemRequest,
     QueueItem,
     SessionState,
@@ -29,11 +30,12 @@ async def get_queue(code: str) -> SessionState:
 # Fixed-path routes must be registered BEFORE /queue/{item_id} routes
 
 @router.post("/parties/{code}/queue/advance", response_model=SessionState)
-async def advance_queue(code: str) -> SessionState:
+async def advance_queue(code: str, body: AdvanceQueueRequest | None = None) -> SessionState:
     code = code.upper()
     if not await store.party_exists(code):
         raise HTTPException(status_code=404, detail="Party not found")
-    updated = await store.advance_queue(code)
+    current_item_id = body.current_item_id if body else None
+    updated = await store.advance_queue(code, current_item_id=current_item_id)
     await manager.broadcast(code, updated)
     return updated
 

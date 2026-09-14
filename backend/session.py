@@ -158,8 +158,16 @@ async def move_queue_item(code: str, item_id: str, direction: str) -> bool:
     return True
 
 
-async def advance_queue(code: str) -> SessionState:
+async def advance_queue(code: str, current_item_id: Optional[str] = None) -> SessionState:
+    """Move to the next song.
+
+    When ``current_item_id`` is given, the advance only applies if that item is
+    still the one playing. The display player can emit more than one end signal
+    for a single video; without this guard the second one consumes the next song.
+    """
     state = _parties[code]
+    if current_item_id is not None and state.now_playing != current_item_id:
+        return state
     if state.now_playing:
         state.queue = [i for i in state.queue if i.id != state.now_playing]
     _set_now_playing(state, state.queue[0].id if state.queue else None)
