@@ -33,6 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     task = asyncio.create_task(_party_expiry_checker())
     yield
     task.cancel()
+    await search.close_http_client()
 
 
 app = FastAPI(title="NextUp Karaoke", lifespan=lifespan)
