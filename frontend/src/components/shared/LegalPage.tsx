@@ -41,6 +41,5 @@ export function ExternalLink({ href, children }: { href: string; children: React
 }
 
 export function ContactAddress() {
-  if (!CONTACT_EMAIL) return <strong style={{ color: '#facc15' }}>[contact address to be added]</strong>;
   return <a href={`mailto:${CONTACT_EMAIL}`} style={linkStyle}>{CONTACT_EMAIL}</a>;
 }

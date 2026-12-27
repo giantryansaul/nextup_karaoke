@@ -5,5 +5,5 @@
 export const POLICY_VERSION = '2026-12-26';
 export const POLICY_UPDATED = 'December 26, 2026';
 
-// Must be set before launch: people need a way to ask questions or complain.
-export const CONTACT_EMAIL = '';
+// Shown publicly on the privacy policy and terms.
+export const CONTACT_EMAIL = 'contact@rsaul.com';
