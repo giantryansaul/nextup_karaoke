@@ -16,7 +16,13 @@ const ytReady = new Promise<void>((resolve) => {
   ytReadyResolve = resolve;
 });
 
+let ytRequested = false;
+
+// Called when a player mounts, not on import: YouTube must not be contacted
+// before people agree to the privacy policy.
 function loadYouTubeApi() {
+  if (ytRequested) return;
+  ytRequested = true;
   if (window.YT && window.YT.Player) {
     ytReadyResolve();
     return;
@@ -26,8 +32,6 @@ function loadYouTubeApi() {
   script.src = 'https://www.youtube.com/iframe_api';
   document.head.appendChild(script);
 }
-
-loadYouTubeApi();
 
 interface YouTubePlayerProps {
   /** Queue item id of the current song; a new id always (re)loads the player. */
@@ -72,6 +76,7 @@ export function YouTubePlayer({
   // Create the player once after the API is ready
   useEffect(() => {
     let mounted = true;
+    loadYouTubeApi();
     void ytReady.then(() => {
       if (!mounted) return;
       playerRef.current = new YT.Player('yt-player', {

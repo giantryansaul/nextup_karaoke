@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useAgreement } from '../../context/AgreementContext';
 import { useUser } from '../../context/UserContext';
+import { AgreementLine } from '../shared/LegalLinks';
 import { UserProfileForm } from '../shared/UserProfileForm';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
@@ -9,6 +11,7 @@ export function JoinPage() {
   const { partyCode: codeParam } = useParams<{ partyCode: string }>();
   const code = (codeParam ?? '').toUpperCase();
   const { user, setUser, partyCode, setPartyCode } = useUser();
+  const { agree } = useAgreement();
   const navigate = useNavigate();
   const [partyError, setPartyError] = useState('');
 
@@ -18,6 +21,7 @@ export function JoinPage() {
   }, [user, partyCode, code, navigate]);
 
   const handleJoin = async (name: string, color: string) => {
+    agree();
     setPartyError('');
     const res = await fetch(`${API_BASE}/api/parties/${code}/users`, {
       method: 'POST',
@@ -86,6 +90,10 @@ export function JoinPage() {
         )}
 
         <UserProfileForm submitLabel="Join Party" onSubmit={handleJoin} />
+
+        <div style={{ marginTop: '16px' }}>
+          <AgreementLine action="joining" />
+        </div>
       </div>
     </div>
   );

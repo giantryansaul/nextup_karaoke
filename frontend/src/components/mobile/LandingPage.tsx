@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAgreement } from '../../context/AgreementContext';
 import { useUser } from '../../context/UserContext';
 import { AppAnnouncementsModal } from '../shared/AppAnnouncementsModal';
+import { AgreementLine } from '../shared/LegalLinks';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 export function LandingPage() {
   const { user, partyCode } = useUser();
+  const { agree } = useAgreement();
   const navigate = useNavigate();
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState('');
@@ -18,6 +21,7 @@ export function LandingPage() {
   }, [user, partyCode, navigate]);
 
   const handleHostParty = async () => {
+    agree();
     setHosting(true);
     setError('');
     try {
@@ -212,6 +216,10 @@ export function LandingPage() {
             </button>
           </div>
         )}
+
+        <div style={{ marginTop: '20px' }}>
+          <AgreementLine action="hosting or joining a party" />
+        </div>
       </div>
     </div>
   );
