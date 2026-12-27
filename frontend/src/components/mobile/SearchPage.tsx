@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useQueue } from '../../context/QueueContext';
 import { useUser } from '../../context/UserContext';
 import { PRESET_COLORS } from '../../types';
@@ -8,6 +8,14 @@ import { useFavorites } from '../../context/FavoritesContext';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 const SEARCH_TIMEOUT_MS = 10_000;
+// Every search makes the backend scrape a full YouTube page, so avoid sending
+// one per keystroke.
+const SEARCH_DEBOUNCE_MS = 500;
+const MIN_QUERY_LENGTH = 2;
+
+function isSearchable(query: string): boolean {
+  return query.trim().length >= MIN_QUERY_LENGTH;
+}
 
 function hexToRgba(hex: string, alpha: number): string {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -34,31 +42,34 @@ export function SearchPage() {
   const [showDrmModal, setShowDrmModal] = useState(false);
   const [pickingFor, setPickingFor] = useState<User | null>(null);
   const [showGuestPicker, setShowGuestPicker] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    setError('');
+    setLoading(isSearchable(value));
+    if (!isSearchable(value)) setResults([]);
+  };
 
   useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
-      return;
-    }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      setError('');
+    if (!isSearchable(query)) return;
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+    const controller = new AbortController();
+    let superseded = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const debounceId = setTimeout(async () => {
+      timeoutId = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
 
       try {
         const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`, {
           signal: controller.signal,
         });
-        clearTimeout(timeoutId);
         if (!res.ok) throw new Error('Search failed');
         const data = await res.json();
+        if (superseded) return;
         setResults(data.results ?? []);
       } catch (e) {
-        clearTimeout(timeoutId);
+        if (superseded) return;
         if (e instanceof Error && e.name === 'AbortError') {
           setError('Search timed out. Please try again.');
         } else {
@@ -66,12 +77,16 @@ export function SearchPage() {
         }
         setResults([]);
       } finally {
-        setLoading(false);
+        clearTimeout(timeoutId);
+        if (!superseded) setLoading(false);
       }
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      superseded = true;
+      clearTimeout(debounceId);
+      clearTimeout(timeoutId);
+      controller.abort();
     };
   }, [query]);
 
@@ -119,7 +134,7 @@ export function SearchPage() {
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => handleQueryChange(e.target.value)}
           placeholder="Search for a song..."
           style={{
             width: '100%',
@@ -198,10 +213,10 @@ export function SearchPage() {
         {error && (
           <p style={{ textAlign: 'center', color: '#ff6b6b', padding: '32px 16px' }}>{error}</p>
         )}
-        {!loading && !error && results.length === 0 && query.trim() && (
+        {!loading && !error && results.length === 0 && isSearchable(query) && (
           <p style={{ textAlign: 'center', color: '#555', padding: '32px 0' }}>No results found</p>
         )}
-        {!loading && !error && results.length === 0 && !query.trim() && (
+        {!loading && !error && results.length === 0 && !isSearchable(query) && (
           <p style={{ textAlign: 'center', color: '#444', padding: '48px 16px', fontSize: '15px' }}>
             Search for a song to add it to the karaoke queue
           </p>
