@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useUser } from '../../context/UserContext';
 import { UserProfileForm } from '../shared/UserProfileForm';
 import { AppAnnouncementsModal } from '../shared/AppAnnouncementsModal';
+import { LegalLinks } from '../shared/LegalLinks';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
@@ -71,8 +72,9 @@ export function UserPage() {
         }}>
           NextUp Karaoke
         </p>
-        <span style={{ pointerEvents: 'auto' }}>
+        <span style={{ pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: '14px' }}>
           <AppAnnouncementsModal />
+          <LegalLinks />
         </span>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { LegalLinks } from '../shared/LegalLinks';
 import type { QueueItem } from '../../types';
 import { canStepPlaybackRate, formatPlaybackRate, stepPlaybackRate } from '../../playbackRates';
 
@@ -327,6 +328,9 @@ export function QueueSidebar({
         >
           ✕ End Party
         </button>
+        <div style={{ marginTop: '8px', textAlign: 'center' }}>
+          <LegalLinks />
+        </div>
       </div>
 
       {/* End Party Confirmation Modal */}
